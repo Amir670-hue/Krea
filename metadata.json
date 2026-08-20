@@ -1,0 +1,6 @@
+{
+  "name": "World Voice & Dubbing Translator",
+  "description": "Real-time voice and text translation in 50+ languages, conversation studio, and video voice dubbing with male and female voice synthesis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

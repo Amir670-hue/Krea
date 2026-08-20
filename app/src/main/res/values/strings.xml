@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">World Voice &amp; Dubbing Translator</string>
+    <string name="title_text_translator">Text &amp; Voice Translator</string>
+    <string name="title_conversation">Conversation Studio</string>
+    <string name="title_video_dubbing">Video Voice Dubbing</string>
+    <string name="title_history_saved">History &amp; Saved</string>
+</resources>
