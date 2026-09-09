@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ApkExportDialog
+import com.example.ui.screens.AiStudioHubScreen
 import com.example.ui.screens.ConversationScreen
 import com.example.ui.screens.HistorySavedScreen
 import com.example.ui.screens.TranslatorScreen
@@ -42,6 +44,7 @@ enum class MainNavigationTab(
     TRANSLATOR("Translate", Icons.Filled.Translate, Icons.Outlined.Translate),
     CONVERSATION("Dialogue", Icons.Filled.RecordVoiceOver, Icons.Outlined.RecordVoiceOver),
     VIDEO_DUBBING("Video Dub", Icons.Filled.MovieCreation, Icons.Outlined.MovieFilter),
+    AI_STUDIO("AI Studio", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     SAVED_HISTORY("History", Icons.Filled.History, Icons.Outlined.History)
 }
 
@@ -56,6 +59,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             WorldTranslatorTheme {
                 var currentTab by remember { mutableStateOf(MainNavigationTab.TRANSLATOR) }
+                var showApkExportDialog by remember { mutableStateOf(false) }
+
+                if (showApkExportDialog) {
+                    ApkExportDialog(onDismiss = { showApkExportDialog = false })
+                }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -69,11 +77,11 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(40.dp)
+                                                .size(38.dp)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .background(SleekPrimaryContainer),
                                             contentAlignment = Alignment.Center
@@ -88,16 +96,40 @@ class MainActivity : ComponentActivity() {
                                         Column {
                                             Text(
                                                 text = "LingoSync",
-                                                style = MaterialTheme.typography.titleLarge,
+                                                style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 letterSpacing = (-0.5).sp
                                             )
                                             Text(
-                                                text = "50+ Languages • Real-Time Voice & Dubbing",
+                                                text = "50+ Languages • Voice Dub • Veo 3 AI",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                    }
+
+                                    // Top Bar Action (Download APK Info Button)
+                                    FilledTonalButton(
+                                        onClick = { showApkExportDialog = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = SleekPrimaryContainer,
+                                            contentColor = SleekPrimary
+                                        ),
+                                        modifier = Modifier.testTag("topbar_apk_download_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "APK",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
+                                        )
                                     }
                                 }
                             },
@@ -134,7 +166,7 @@ class MainActivity : ComponentActivity() {
                                             Text(
                                                 text = tab.title.uppercase(),
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp,
+                                                fontSize = 9.sp,
                                                 letterSpacing = (-0.3).sp
                                             )
                                         },
@@ -172,6 +204,12 @@ class MainActivity : ComponentActivity() {
                             MainNavigationTab.VIDEO_DUBBING -> {
                                 VideoDubbingScreen(
                                     viewModel = viewModel
+                                )
+                            }
+                            MainNavigationTab.AI_STUDIO -> {
+                                AiStudioHubScreen(
+                                    viewModel = viewModel,
+                                    onNavigateToDubbing = { currentTab = MainNavigationTab.VIDEO_DUBBING }
                                 )
                             }
                             MainNavigationTab.SAVED_HISTORY -> {

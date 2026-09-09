@@ -59,7 +59,11 @@ object TranslationEngine {
                     )
                 )
 
-                val response = GeminiClient.service.generateContent(apiKey, request)
+                val response = GeminiClient.service.generateContent(
+                    model = "gemini-3.5-flash",
+                    apiKey = apiKey,
+                    request = request
+                )
                 val rawResponse = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text ?: ""
                 
                 val parsed = parseTranslationJson(rawResponse)

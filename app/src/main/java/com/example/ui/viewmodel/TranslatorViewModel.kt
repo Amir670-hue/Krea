@@ -1,10 +1,10 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
-import android.content.Context
-import android.net.Uri
+import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.api.GeminiAiEngine
 import com.example.api.TranslationEngine
 import com.example.audio.SpeechRecognitionState
 import com.example.audio.SpeechRecognizerHelper
@@ -102,9 +102,6 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
     private val _conversationMessages = MutableStateFlow<List<ConversationMessageEntity>>(emptyList())
     val conversationMessages: StateFlow<List<ConversationMessageEntity>> = _conversationMessages.asStateFlow()
 
-    private val _activeSpeakerPrompt = MutableStateFlow<String?>(null)
-    val activeSpeakerPrompt: StateFlow<String?> = _activeSpeakerPrompt.asStateFlow()
-
     // --- Video Dubbing State ---
     private val _videoProjects = MutableStateFlow<List<VideoDubProject>>(SampleVideoProjects.SAMPLES)
     val videoProjects: StateFlow<List<VideoDubProject>> = _videoProjects.asStateFlow()
@@ -129,6 +126,68 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
 
     private var videoPlaybackJob: Job? = null
 
+    // --- Gemini Chatbot State ---
+    private val _selectedChatRole = MutableStateFlow(ChatbotRole.POLYGLOT_TUTOR)
+    val selectedChatRole: StateFlow<ChatbotRole> = _selectedChatRole.asStateFlow()
+
+    private val _selectedChatModel = MutableStateFlow(GeminiModelOption.GEMINI_3_5_FLASH)
+    val selectedChatModel: StateFlow<GeminiModelOption> = _selectedChatModel.asStateFlow()
+
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
+        listOf(
+            ChatMessage(
+                role = "model",
+                text = "👋 Welcome to Gemini Polyglot AI! Ask me to explain grammar in any language, write translation scripts, or practice real-time dialogues. You can also attach photos of text or menus to inspect and translate.",
+                modelUsed = GeminiModelOption.GEMINI_3_5_FLASH.displayName
+            )
+        )
+    )
+    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
+
+    private val _isChatLoading = MutableStateFlow(false)
+    val isChatLoading: StateFlow<Boolean> = _isChatLoading.asStateFlow()
+
+    private val _attachedImageBitmap = MutableStateFlow<Bitmap?>(null)
+    val attachedImageBitmap: StateFlow<Bitmap?> = _attachedImageBitmap.asStateFlow()
+
+    // --- Veo 3 Video Generator State (veo-3.1-fast-generate-preview) ---
+    private val _veoPrompt = MutableStateFlow("A cinematic drone shot gliding over a futuristic multilingual smart city at dusk with neon holographic translation banners")
+    val veoPrompt: StateFlow<String> = _veoPrompt.asStateFlow()
+
+    private val _veoMode = MutableStateFlow(VideoGenerationMode.TEXT_TO_VIDEO)
+    val veoMode: StateFlow<VideoGenerationMode> = _veoMode.asStateFlow()
+
+    private val _veoAspectRatio = MutableStateFlow(VeoAspectRatio.LANDSCAPE_16_9)
+    val veoAspectRatio: StateFlow<VeoAspectRatio> = _veoAspectRatio.asStateFlow()
+
+    private val _veoSourceImage = MutableStateFlow<Bitmap?>(null)
+    val veoSourceImage: StateFlow<Bitmap?> = _veoSourceImage.asStateFlow()
+
+    private val _isVeoGenerating = MutableStateFlow(false)
+    val isVeoGenerating: StateFlow<Boolean> = _isVeoGenerating.asStateFlow()
+
+    private val _veoProgressText = MutableStateFlow("")
+    val veoProgressText: StateFlow<String> = _veoProgressText.asStateFlow()
+
+    private val _generatedVeoVideos = MutableStateFlow<List<GeneratedVeoVideo>>(
+        listOf(
+            GeneratedVeoVideo(
+                id = "veo_sample_1",
+                prompt = "A cinematic drone shot gliding over a futuristic multilingual smart city at dusk with neon holographic translation banners",
+                mode = VideoGenerationMode.TEXT_TO_VIDEO,
+                aspectRatio = VeoAspectRatio.LANDSCAPE_16_9,
+                videoUrl = null,
+                durationSeconds = 6.0f,
+                status = "Completed",
+                modelName = "veo-3.1-fast-generate-preview"
+            )
+        )
+    )
+    val generatedVeoVideos: StateFlow<List<GeneratedVeoVideo>> = _generatedVeoVideos.asStateFlow()
+
+    private val _selectedVeoVideo = MutableStateFlow<GeneratedVeoVideo?>(null)
+    val selectedVeoVideo: StateFlow<GeneratedVeoVideo?> = _selectedVeoVideo.asStateFlow()
+
     // --- History & Saved Database State ---
     val historyList: StateFlow<List<TranslationEntity>> = repository.history.stateIn(
         scope = viewModelScope,
@@ -150,6 +209,155 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _historySearchQuery = MutableStateFlow("")
     val historySearchQuery: StateFlow<String> = _historySearchQuery.asStateFlow()
+
+    // --- Gemini Chatbot Functions ---
+    fun setChatbotRole(role: ChatbotRole) {
+        _selectedChatRole.value = role
+        _selectedChatModel.value = role.defaultModel
+    }
+
+    fun setChatModel(model: GeminiModelOption) {
+        _selectedChatModel.value = model
+    }
+
+    fun setAttachedImage(bitmap: Bitmap?) {
+        _attachedImageBitmap.value = bitmap
+    }
+
+    fun clearChatHistory() {
+        _chatMessages.value = listOf(
+            ChatMessage(
+                role = "model",
+                text = "Hello! I am your ${_selectedChatRole.value.title}. How can I assist you with languages, dubbing, or cultural translations?",
+                modelUsed = _selectedChatModel.value.displayName
+            )
+        )
+        _attachedImageBitmap.value = null
+    }
+
+    fun sendChatPrompt(promptText: String) {
+        if (promptText.isBlank() && _attachedImageBitmap.value == null) return
+
+        val currentImage = _attachedImageBitmap.value
+        val userMsg = ChatMessage(
+            role = "user",
+            text = promptText,
+            imageBitmap = currentImage
+        )
+
+        _chatMessages.value = _chatMessages.value + userMsg
+        _attachedImageBitmap.value = null
+        _isChatLoading.value = true
+
+        viewModelScope.launch {
+            try {
+                val reply = GeminiAiEngine.sendChatMessage(
+                    messages = _chatMessages.value.dropLast(1),
+                    role = _selectedChatRole.value,
+                    modelOption = _selectedChatModel.value,
+                    newPrompt = promptText,
+                    attachedImage = currentImage
+                )
+
+                val botMsg = ChatMessage(
+                    role = "model",
+                    text = reply,
+                    modelUsed = _selectedChatModel.value.displayName
+                )
+                _chatMessages.value = _chatMessages.value + botMsg
+            } catch (e: Exception) {
+                val errorMsg = ChatMessage(
+                    role = "model",
+                    text = "I encountered an issue generating a response: ${e.message}. Please check your connection.",
+                    isError = true
+                )
+                _chatMessages.value = _chatMessages.value + errorMsg
+            } finally {
+                _isChatLoading.value = false
+            }
+        }
+    }
+
+    // --- Veo 3 Video Generator Functions (veo-3.1-fast-generate-preview) ---
+    fun setVeoPrompt(prompt: String) {
+        _veoPrompt.value = prompt
+    }
+
+    fun setVeoMode(mode: VideoGenerationMode) {
+        _veoMode.value = mode
+    }
+
+    fun setVeoAspectRatio(aspectRatio: VeoAspectRatio) {
+        _veoAspectRatio.value = aspectRatio
+    }
+
+    fun setVeoSourceImage(bitmap: Bitmap?) {
+        _veoSourceImage.value = bitmap
+    }
+
+    fun generateVeoVideo() {
+        val prompt = _veoPrompt.value.trim()
+        val mode = _veoMode.value
+        val sourceImg = _veoSourceImage.value
+
+        if (prompt.isBlank() && sourceImg == null) return
+
+        _isVeoGenerating.value = true
+        _veoProgressText.value = "Starting Veo 3 Video Model..."
+
+        viewModelScope.launch {
+            try {
+                val generated = GeminiAiEngine.generateVeoVideo(
+                    prompt = if (prompt.isNotBlank()) prompt else "Animated photo with dynamic cinematography",
+                    mode = mode,
+                    aspectRatio = _veoAspectRatio.value,
+                    sourceImage = sourceImg,
+                    onProgressUpdate = { statusMsg ->
+                        _veoProgressText.value = statusMsg
+                    }
+                )
+                _generatedVeoVideos.value = listOf(generated) + _generatedVeoVideos.value
+                _selectedVeoVideo.value = generated
+            } catch (e: Exception) {
+                _veoProgressText.value = "Generation failed: ${e.message}"
+            } finally {
+                _isVeoGenerating.value = false
+            }
+        }
+    }
+
+    fun sendGeneratedVideoToDubbing(video: GeneratedVeoVideo) {
+        val newDubProject = VideoDubProject(
+            id = "veo_dub_${video.id}",
+            title = "Veo 3 AI: " + video.prompt.take(24) + "...",
+            description = "AI Generated video by Veo 3 (veo-3.1-fast-generate-preview) with synchronized dubbing",
+            videoType = VideoType.CUSTOM_DEVICE,
+            videoUrlOrUri = video.videoUrl ?: "",
+            durationSeconds = video.durationSeconds,
+            defaultSourceLang = _sourceLang.value.code,
+            defaultTargetLang = _dubbingTargetLang.value.code,
+            subtitleLines = listOf(
+                SubtitleDubLine(
+                    startTimeSec = 0.0f,
+                    endTimeSec = 2.8f,
+                    speaker = "Narrator",
+                    sourceText = "Generated with Google Veo 3 AI video model.",
+                    translatedText = "Generado con el modelo de video Google Veo 3 con IA.",
+                    gender = VoiceGender.MALE
+                ),
+                SubtitleDubLine(
+                    startTimeSec = 3.2f,
+                    endTimeSec = 5.8f,
+                    speaker = "Host",
+                    sourceText = video.prompt.take(60),
+                    translatedText = video.prompt.take(60),
+                    gender = VoiceGender.FEMALE
+                )
+            )
+        )
+        _videoProjects.value = listOf(newDubProject) + _videoProjects.value
+        selectVideoProject(newDubProject)
+    }
 
     // --- Voice Cloning Functions ---
     fun addNewClonedVoice(profile: ClonedVoiceProfile) {
@@ -387,7 +595,6 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
                 voiceGender = gender.name
             )
 
-            // Speak translation aloud immediately for real-time conversation experience
             ttsManager.speak(
                 text = transResult.translatedText,
                 language = toLang,
@@ -425,7 +632,7 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    // --- Video Dubbing Actions & Custom Upload/Download ---
+    // --- Video Dubbing Actions ---
     fun selectVideoProject(project: VideoDubProject) {
         pauseVideoPlayback()
         _currentVideoProject.value = project
@@ -588,7 +795,6 @@ class TranslatorViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 _activeSubtitleLine.value = activeLine
 
-                // Real-time voice dubbing trigger
                 if (enableDubbing && activeLine != null && activeLine.id != lastSpokenLineId && activeLine.translatedText.isNotBlank()) {
                     lastSpokenLineId = activeLine.id
                     ttsManager.speak(
